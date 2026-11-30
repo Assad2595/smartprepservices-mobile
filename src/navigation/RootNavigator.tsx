@@ -1,5 +1,7 @@
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useState } from 'react';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import * as Notifications from 'expo-notifications';
+import { shipmentIdFrom } from '../notifications/push';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { ActivityIndicator, View } from 'react-native';
@@ -13,13 +15,8 @@ import { DashboardScreen } from '../screens/DashboardScreen';
 import { ShipmentsScreen } from '../screens/ShipmentsScreen';
 import { ShipmentDetailScreen } from '../screens/ShipmentDetailScreen';
 import { ShipmentCreateScreen } from '../screens/ShipmentCreateScreen';
-import { ReceivingScreen } from '../screens/ReceivingScreen';
-import { ReceivingPhotoScreen } from '../screens/ReceivingPhotoScreen';
-import { InspectionScreen } from '../screens/InspectionScreen';
-import { DamageReportScreen } from '../screens/DamageReportScreen';
-import { DamagePhotoScreen } from '../screens/DamagePhotoScreen';
-import { BoxFormScreen } from '../screens/BoxFormScreen';
-import { BoxLabelScreen } from '../screens/BoxLabelScreen';
+import { ShipmentEditScreen } from '../screens/ShipmentEditScreen';
+import { OutboundCreateScreen } from '../screens/OutboundCreateScreen';
 import { ProductsScreen } from '../screens/ProductsScreen';
 import { ProductDetailScreen } from '../screens/ProductDetailScreen';
 import { ProductFormScreen } from '../screens/ProductFormScreen';
@@ -36,6 +33,8 @@ import { CompanyDetailScreen } from '../screens/CompanyDetailScreen';
 import { UsersScreen } from '../screens/UsersScreen';
 import { UserDetailScreen } from '../screens/UserDetailScreen';
 import { MoreScreen } from '../screens/MoreScreen';
+import { NotificationsScreen } from '../screens/NotificationsScreen';
+import { NotificationBell, UnreadProvider } from '../notifications/unread';
 import { colors } from '../config';
 
 // Ink header with heavy titles and no shadow line (design canvas).
@@ -52,6 +51,7 @@ const modalScreenOptions = {
 };
 
 const Stack = createNativeStackNavigator();
+const navigationRef = createNavigationContainerRef<any>();
 const Tabs = createBottomTabNavigator();
 
 /**
@@ -86,6 +86,8 @@ function MainTabs() {
         tabBarStyle: { height: 56 + insets.bottom, backgroundColor: colors.panel, borderTopColor: colors.border },
         tabBarItemStyle: { paddingHorizontal: 0 },
         tabBarAllowFontScaling: false,
+        // The bell, top right, as in the portal's top bar.
+        headerRight: () => <NotificationBell />,
       })}
     >
       <Tabs.Screen name="Home" component={DashboardScreen} />
@@ -104,8 +106,37 @@ function MainTabs() {
   );
 }
 
+/**
+ * Tapping a push notification opens the shipment it is about — whether the
+ * app was open, in the background, or started by the tap itself.
+ */
+function usePushTaps(signedIn: boolean, navReady: boolean) {
+  // A shipment to open, or 'notifications' for a push about anything else.
+  const [pending, setPending] = useState<number | 'notifications' | null>(null);
+  const targetOf = (response: Notifications.NotificationResponse | null) => (response ? shipmentIdFrom(response) ?? 'notifications' : null);
+
+  useEffect(() => {
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => setPending(targetOf(response)))
+      .catch(() => undefined);
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      setPending(targetOf(response));
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (pending === null || !signedIn || !navReady || !navigationRef.isReady()) return;
+    if (pending === 'notifications') navigationRef.navigate('Notifications');
+    else navigationRef.navigate('ShipmentDetail', { id: pending });
+    setPending(null);
+  }, [pending, signedIn, navReady]);
+}
+
 export function RootNavigator() {
   const { user, loading } = useAuth();
+  const [navReady, setNavReady] = useState(false);
+  usePushTaps(Boolean(user), navReady);
 
   if (loading) {
     return (
@@ -116,7 +147,8 @@ export function RootNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <UnreadProvider enabled={Boolean(user)}>
+    <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
       <Stack.Navigator>
         {!user ? (
           <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
@@ -126,14 +158,11 @@ export function RootNavigator() {
 
             {/* Shipments */}
             <Stack.Screen name="ShipmentDetail" component={ShipmentDetailScreen} options={{ title: 'Shipment', ...headerOptions }} />
-            <Stack.Screen name="ShipmentCreate" component={ShipmentCreateScreen} options={{ title: 'New shipment', ...modalScreenOptions }} />
-            <Stack.Screen name="Receiving" component={ReceivingScreen} options={{ title: 'Record receiving', ...modalScreenOptions }} />
-            <Stack.Screen name="ReceivingPhoto" component={ReceivingPhotoScreen} options={{ title: 'Add photo', ...modalScreenOptions }} />
-            <Stack.Screen name="Inspection" component={InspectionScreen} options={{ title: 'Record inspection', ...modalScreenOptions }} />
-            <Stack.Screen name="DamageReport" component={DamageReportScreen} options={{ title: 'Report damage', ...modalScreenOptions }} />
-            <Stack.Screen name="DamagePhoto" component={DamagePhotoScreen} options={{ title: 'Add photo', ...modalScreenOptions }} />
-            <Stack.Screen name="BoxForm" component={BoxFormScreen} options={{ title: 'Add box', ...modalScreenOptions }} />
-            <Stack.Screen name="BoxLabel" component={BoxLabelScreen} options={{ title: 'Apply box label', ...modalScreenOptions }} />
+            <Stack.Screen name="ShipmentCreate" component={ShipmentCreateScreen} options={{ title: 'New inbound shipment', ...modalScreenOptions }} />
+            {/* The portal's own edit and outbound forms (PortalBridge). Receiving, damage, boxes,
+                labels and delivery are done on the shipment page itself, as on the portal. */}
+            <Stack.Screen name="ShipmentEdit" component={ShipmentEditScreen} options={{ title: 'Edit shipment', ...modalScreenOptions }} />
+            <Stack.Screen name="OutboundCreate" component={OutboundCreateScreen} options={{ title: 'New outbound shipment', ...modalScreenOptions }} />
 
             {/* Products */}
             <Stack.Screen name="ProductDetail" component={ProductDetailScreen} options={{ title: 'Product', ...headerOptions }} />
@@ -149,6 +178,7 @@ export function RootNavigator() {
 
             {/* Tasks (opened from More) */}
             <Stack.Screen name="TaskList" component={TasksScreen} options={{ title: 'Tasks', ...headerOptions }} />
+            <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications', ...headerOptions }} />
             <Stack.Screen name="TaskForm" component={TaskFormScreen} options={{ title: 'Task', ...modalScreenOptions }} />
 
             {/* Companies and users (opened from More) */}
@@ -164,5 +194,6 @@ export function RootNavigator() {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+    </UnreadProvider>
   );
 }

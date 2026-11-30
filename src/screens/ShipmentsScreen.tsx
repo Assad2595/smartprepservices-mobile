@@ -9,6 +9,7 @@ import { dateLabel, serviceTypeLabel } from '../shared/format';
 import { CompanyFilterBanner } from '../shared/CompanyFilterBanner';
 import { DateBox } from '../shared/DateBox';
 import { Card, FilterChips, HeaderAction, PickerField, SearchInput, StatusBadge } from '../shared/ui';
+import { NotificationBell } from '../notifications/unread';
 
 /**
  * The portal's Inbound and Outbound lists, with the same filters
@@ -81,13 +82,18 @@ export function ShipmentsScreen() {
     api.get('/companies').then((res) => setCompanies(res.data.data || [])).catch(() => setCompanies([]));
   }, []);
 
-  // New shipments are inbound: the goods arrive first. Outbound ones are made on the portal.
+  // "+ New" on each list, as on the portal: an inbound shipment books goods in,
+  // an outbound one sends stock out (the portal's own form, OutboundCreate).
   useLayoutEffect(() => {
     nav.setOptions({
-      headerRight: () =>
-        direction === 'inbound' && (can('shipments.create') || can('packages.create')) ? (
-          <HeaderAction title="+ New" onPress={() => nav.navigate('ShipmentCreate')} />
-        ) : null,
+      headerRight: () => (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {(can('shipments.create') || can('packages.create')) && (
+            <HeaderAction title="+ New" onPress={() => nav.navigate(direction === 'inbound' ? 'ShipmentCreate' : 'OutboundCreate')} />
+          )}
+          <NotificationBell />
+        </View>
+      ),
     });
   }, [nav, can, direction]);
 

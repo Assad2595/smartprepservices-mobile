@@ -89,9 +89,12 @@ export function ProductDetailScreen() {
         </Section>
       )}
 
+      {/* products.view_history: without it the server sends no history at all. */}
+      {can('products.view_history') && (
       <Section title="Stock history">
         <StockHistory entries={product.history || []} onOpenShipment={(shipmentId) => nav.navigate('ShipmentDetail', { id: shipmentId })} />
       </Section>
+      )}
 
       <Section title="Record">
         <KeyValue label="Created" value={dateLabel(product.created_at, true)} />

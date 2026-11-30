@@ -23,6 +23,8 @@ export type HistoryEntry = {
   text: string;
   detail?: string | null;
   by?: string | null;
+  /** "via mobile app" / "via web portal" — where a count correction was made. */
+  source_label?: string | null;
   shipment_id?: number | null;
   reference_code?: string | null;
   direction_label?: string | null;
@@ -101,6 +103,7 @@ export function StockHistory({ entries, onOpenShipment }: { entries: HistoryEntr
               <Text style={styles.histMeta}>
                 {dateLabel(e.date, true)}
                 {e.by ? ` · ${e.by}` : ''}
+                {e.source_label ? ` · ${e.source_label}` : ''}
                 {e.detail ? ` · ${e.detail}` : ''}
               </Text>
               {!!e.reference_code && (

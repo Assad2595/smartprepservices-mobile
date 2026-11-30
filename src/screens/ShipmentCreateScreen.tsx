@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { api, errorMessage, postForm, FilePart } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../config';
@@ -29,13 +30,14 @@ const defaultRuleFor = (service: any) => {
 
 export function ShipmentCreateScreen() {
   const nav = useNavigation<any>();
-  const { company: ownCompany } = useAuth();
+  const { company: ownCompany, user } = useAuth();
+  const isInternal = Boolean(user?.isInternal);
 
   const [companies, setCompanies] = useState<any[]>([]);
   const [companyId, setCompanyId] = useState<number | null>(ownCompany ? Number(ownCompany.id) : null);
   const [serviceType, setServiceType] = useState<'amazon_prep' | 'receiving_forwarding'>('amazon_prep');
-  const [catalogue, setCatalogue] = useState<{ products: any[]; suites: any[]; services: any[]; fnskuRequired: boolean }>({
-    products: [], suites: [], services: [], fnskuRequired: false,
+  const [catalogue, setCatalogue] = useState<{ products: any[]; suites: any[]; services: any[]; fnskuRequired: boolean; splitFlow: boolean }>({
+    products: [], suites: [], services: [], fnskuRequired: false, splitFlow: false,
   });
 
   const [items, setItems] = useState<Item[]>([{ product_id: null, qty_expected: '1', tracking_number: '' }]);
@@ -50,8 +52,14 @@ export function ShipmentCreateScreen() {
   const [notes, setNotes] = useState('');
   const [fnskuLabel, setFnskuLabel] = useState<FilePart | null>(null);
   const [busy, setBusy] = useState(false);
+  // Internal users: the goods are already here — book them in as received & inspected.
+  const [markReceived, setMarkReceived] = useState(false);
 
   const isAmazonPrep = serviceType === 'amazon_prep';
+  // As on the portal's form: with the split on, a new shipment is inbound only —
+  // several products, receiving only, no services or label files.
+  const split = catalogue.splitFlow;
+  const manyProducts = !isAmazonPrep || split;
 
   useEffect(() => {
     if (ownCompany) return;
@@ -61,7 +69,7 @@ export function ShipmentCreateScreen() {
   const loadCatalogue = useCallback(async () => {
     const res = await api.get('/shipments/catalogue', { params: { service_type: serviceType, company_id: companyId ?? undefined } });
     const data = res.data.data;
-    setCatalogue({ products: data.products || [], suites: data.suites || [], services: data.services || [], fnskuRequired: Boolean(data.fnskuRequired) });
+    setCatalogue({ products: data.products || [], suites: data.suites || [], services: data.services || [], fnskuRequired: Boolean(data.fnskuRequired), splitFlow: Boolean(data.splitFlow) });
 
     // Pre-tick whatever the catalogue marks as selected by default.
     const initial: Record<number, number> = {};
@@ -117,8 +125,10 @@ export function ShipmentCreateScreen() {
 
     setBusy(true);
     try {
+      // The portal's own "create shipment" (PortalBridge), so a shipment booked
+      // in from the app is created exactly as one booked in on the portal.
       const res = await postForm(
-        '/shipments',
+        '/portal/shipments',
         {
           service_type: serviceType,
           company_id: companyId,
@@ -135,12 +145,15 @@ export function ShipmentCreateScreen() {
             qty_expected: isAmazonPrep ? Number(it.qty_expected) || 1 : undefined,
             tracking_number: it.tracking_number || undefined,
           })),
-          service_selections: Object.values(selections).map((ruleId) => ({ pricing_rule_id: ruleId, quantity: 1 })),
+          service_selections: split ? [] : Object.values(selections).map((ruleId) => ({ pricing_rule_id: ruleId, quantity: 1 })),
+          mark_received: markReceived && isInternal && isAmazonPrep ? true : undefined,
         },
         fnskuLabel ? [{ field: 'fnsku_label', file: fnskuLabel }] : [],
       );
-      const created = res.data.data;
-      nav.replace('ShipmentDetail', { id: created.id });
+      // The portal answers with where it would go next: the new shipment's page.
+      const createdId = Number(String(res.data?.redirect || '').match(/\/shipments\/(\d+)/)?.[1]);
+      if (createdId) nav.replace('ShipmentDetail', { id: createdId });
+      else nav.goBack();
     } catch (e: any) {
       showAlert('Could not create shipment', errorMessage(e));
     } finally {
@@ -167,7 +180,7 @@ export function ShipmentCreateScreen() {
         />
       )}
 
-      <Section title={isAmazonPrep ? 'Product' : 'Products (one per parcel)'} style={{ marginTop: 6 }}>
+      <Section title={!isAmazonPrep ? 'Products (one per parcel)' : manyProducts ? 'Products' : 'Product'} style={{ marginTop: 6 }}>
         {companyId === null && <EmptyRow text="Select a company to choose products." />}
         {items.map((item, index) => (
           <Card key={index}>
@@ -185,14 +198,14 @@ export function ShipmentCreateScreen() {
             ) : (
               <FormField label="Parcel tracking number" value={item.tracking_number} onChangeText={(v) => updateItem(index, { tracking_number: v })} autoCapitalize="characters" wrapperStyle={{ marginBottom: 0 }} />
             )}
-            {!isAmazonPrep && items.length > 1 && (
+            {manyProducts && items.length > 1 && (
               <Pressable onPress={() => setItems((prev) => prev.filter((_, i) => i !== index))} style={{ marginTop: 8 }}>
                 <Text style={{ color: colors.danger, fontWeight: '600' }}>Remove</Text>
               </Pressable>
             )}
           </Card>
         ))}
-        {!isAmazonPrep && (
+        {manyProducts && (
           <PrimaryButton title="+ Add another product" variant="outline" onPress={() => setItems((prev) => [...prev, { product_id: null, qty_expected: '1', tracking_number: '' }])} />
         )}
       </Section>
@@ -218,7 +231,7 @@ export function ShipmentCreateScreen() {
         <FormField label="Notes" value={notes} onChangeText={setNotes} multiline numberOfLines={3} />
       </Section>
 
-      {isAmazonPrep && (
+      {isAmazonPrep && !split && (
         <Section title={catalogue.fnskuRequired ? 'FNSKU label *' : 'FNSKU label (optional)'}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={{ flex: 1 }}>
@@ -229,6 +242,7 @@ export function ShipmentCreateScreen() {
         </Section>
       )}
 
+      {!split && (
       <Section title="Services">
         {included.length > 0 && (
           <View style={{ marginBottom: 8 }}>
@@ -285,8 +299,19 @@ export function ShipmentCreateScreen() {
           );
         })}
       </Section>
+      )}
 
-      <PrimaryButton title="Create shipment" onPress={submit} busy={busy} />
+      {isInternal && isAmazonPrep && (
+        <Pressable onPress={() => setMarkReceived((v) => !v)} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 14 }}>
+          <Ionicons name={markReceived ? 'checkbox' : 'square-outline'} size={22} color={colors.navy} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: '700', color: colors.navy }}>Already here: mark as received & inspected</Text>
+            <Text style={styles.metaSmall}>Every product is booked in at its expected quantity, with no damage.</Text>
+          </View>
+        </Pressable>
+      )}
+
+      <PrimaryButton title={markReceived && isInternal && isAmazonPrep ? 'Create as received & inspected' : 'Create shipment'} onPress={submit} busy={busy} />
     </ScrollView>
   );
 }

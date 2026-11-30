@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { colors, storageUrl } from '../config';
 import { StockLine } from '../inventory/stock';
 import { Card, Chip, FilterChips, HeaderAction, PickerField, SearchInput } from '../shared/ui';
+import { NotificationBell } from '../notifications/unread';
 
 // "In stock" is the useful default on a warehouse floor: what is on the shelves now.
 const SHOW_FILTERS = [
@@ -41,7 +42,12 @@ export function ProductsScreen() {
 
   useLayoutEffect(() => {
     nav.setOptions({
-      headerRight: () => (can('products.create') ? <HeaderAction title="+ New" onPress={() => nav.navigate('ProductForm')} /> : null),
+      headerRight: () => (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {can('products.create') && <HeaderAction title="+ New" onPress={() => nav.navigate('ProductForm')} />}
+          <NotificationBell />
+        </View>
+      ),
     });
   }, [nav, can]);
 

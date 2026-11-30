@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import { api, clearToken, getToken, refreshSession, setToken, setUnauthorizedHandler } from '../api/client';
 import { AuthCompany, AuthSession, AuthUser, mapAuthSession } from './permissions';
+import { registerForPush, unregisterPush } from '../notifications/push';
 
 // Opening the app starts a new 5-day session (the token is swapped for a fresh
 // one). Coming back to an app that was only in the background does the same,
@@ -69,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!(await getToken())) return;
         signedIn.current = true;
         await startSession();
+        void registerForPush();
       } catch (e: any) {
         // A 401 has already signed the user out. Anything else (no signal) keeps
         // the token for the next launch rather than throwing a valid login away.
@@ -114,8 +116,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setNotice(null);
         setUser(session.user);
         setCompany(session.company);
+        void registerForPush();
       },
       async logout() {
+        // First, while the session still works: this phone stops getting
+        // this person's push notifications.
+        await unregisterPush();
         try {
           await api.post('/logout');
         } catch {
