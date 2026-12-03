@@ -13,6 +13,13 @@ jest.mock('../api/client', () => ({
   appendFile: jest.fn(async (form: FormData, field: string) => form.append(field, 'FILE')),
 }));
 
+// Icons load native fonts, which tests do not have: each icon becomes a plain
+// element carrying its name instead.
+jest.mock('@expo/vector-icons/Ionicons', () => {
+  const { Text } = require('react-native');
+  return ({ name }: { name: string }) => require('react').createElement(Text, null, `icon:${name}`);
+});
+
 // Dialogs are recorded rather than shown (see auth.ts: lastAlert / pressAlertButton).
 jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 

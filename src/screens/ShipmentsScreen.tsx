@@ -14,18 +14,19 @@ import { NotificationBell } from '../notifications/unread';
 /**
  * The portal's Inbound and Outbound lists, with the same filters
  * (ShipmentList.jsx in the dashboard):
- *  - Inbound: stage tabs All / New / Received / Completed / Cancelled, plus
+ *  - Inbound: stage tabs All / New / Received / Completed, plus
  *    Overdue (the web's Overdue tile), company, and expected arrival from/to.
  *  - Outbound: any number of stages at once (the web's Status dropdown),
  *    company, and single products / with bundles.
  * A stage made of several statuses is sent comma-separated; the API filters on all.
+ * Inbound All leaves out finished shipments (completed or cancelled): they
+ * show only on the Completed tab, as on the portal.
  */
 const INBOUND_STAGES = [
   { key: '', label: 'All' },
   { key: 'EXPECTED', label: 'New' },
   { key: 'RECEIVED,INSPECTION', label: 'Received' },
-  { key: 'COMPLETED,DELIVERED', label: 'Completed' },
-  { key: 'CANCELLED', label: 'Cancelled' },
+  { key: 'COMPLETED,DELIVERED,CANCELLED', label: 'Completed' },
   { key: 'LATE', label: 'Overdue' },
 ];
 
@@ -101,7 +102,8 @@ export function ShipmentsScreen() {
     setRefreshing(true);
     try {
       const late = direction === 'inbound' && stage === 'LATE';
-      const status = direction === 'inbound' ? (late ? '' : stage) : picked.join(',');
+      // All on Inbound is OPEN: everything except completed and cancelled.
+      const status = direction === 'inbound' ? (late ? '' : stage || 'OPEN') : picked.join(',');
       const res = await api.get('/shipments', {
         params: {
           direction,

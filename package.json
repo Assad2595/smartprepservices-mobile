@@ -22,7 +22,9 @@
     "build:prod": "cross-env APP_ENV=prod eas build --platform android --profile prod",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src App.tsx --ext .ts,.tsx",
-    "test": "jest"
+    "test": "jest",
+    "upload:prod": "node scripts/upload-apk.mjs",
+    "upload:dev": "cross-env APP_ENV=dev node scripts/upload-apk.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~4.0.1",

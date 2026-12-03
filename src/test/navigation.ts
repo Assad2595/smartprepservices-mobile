@@ -10,19 +10,26 @@ export const nav = {
 };
 
 let params: Record<string, unknown> = {};
+let routeName = 'Screen';
 
 /** The params the screen is opened with (route.params). */
 export function setRouteParams(next: Record<string, unknown>) {
   params = next;
 }
 
+/** The route's name (route.name) — e.g. 'Inbound' or 'Outbound' for the shipment lists. */
+export function setRouteName(next: string) {
+  routeName = next;
+}
+
 export function resetNavigation() {
   params = {};
+  routeName = 'Screen';
 }
 
 export const mockNavigation = {
   useNavigation: () => nav,
-  useRoute: () => ({ params }),
+  useRoute: () => ({ name: routeName, params }),
   // On a real device this runs whenever the screen comes into view; here, on mount.
   useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
 };
