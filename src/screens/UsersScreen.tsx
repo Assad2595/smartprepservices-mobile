@@ -1,9 +1,10 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import { colors } from '../config';
-import { Card, Chip, FilterChips, PickerField, SearchInput } from '../shared/ui';
+import { Card, Chip, FilterChips, HeaderAction, PickerField, SearchInput } from '../shared/ui';
 
 const SHOW = [
   { key: '1', label: 'Active' },
@@ -11,9 +12,10 @@ const SHOW = [
   { key: '0', label: 'Inactive' },
 ];
 
-/** Team members and client logins. Read-only here: adding and changing users stays on the web. */
+/** Team members and client logins. Added, changed and removed through the portal's own actions (UserFormScreen). */
 export function UsersScreen() {
   const nav = useNavigation<any>();
+  const { can } = useAuth();
   const [items, setItems] = useState<any[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
   const [companies, setCompanies] = useState<any[]>([]);
@@ -40,6 +42,12 @@ export function UsersScreen() {
   }, [search, role, active, companyId]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  useLayoutEffect(() => {
+    nav.setOptions({
+      headerRight: () => (can('users.create') ? <HeaderAction title="+ New" onPress={() => nav.navigate('UserForm', { companyId: companyId ?? undefined })} /> : null),
+    });
+  }, [nav, can, companyId]);
 
   const roleFilters = [{ key: '', label: 'All roles' }, ...roles.map((r) => ({ key: r, label: r }))];
 
@@ -79,6 +87,7 @@ export function UsersScreen() {
                 {!!item.role && <Chip label={item.role} tone="default" />}
                 <Chip label={item.is_internal ? 'TEAM' : item.company?.name || 'CLIENT'} tone="muted" />
                 {!item.is_active && <Chip label="INACTIVE" tone="amber" />}
+                {!!item.locked_until && <Chip label="BLOCKED" tone="amber" />}
               </View>
             </View>
           </Card>

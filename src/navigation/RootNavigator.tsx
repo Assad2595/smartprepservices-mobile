@@ -30,8 +30,10 @@ import { TasksScreen } from '../screens/TasksScreen';
 import { TaskFormScreen } from '../screens/TaskFormScreen';
 import { CompaniesScreen } from '../screens/CompaniesScreen';
 import { CompanyDetailScreen } from '../screens/CompanyDetailScreen';
+import { CompanyFormScreen } from '../screens/CompanyFormScreen';
 import { UsersScreen } from '../screens/UsersScreen';
 import { UserDetailScreen } from '../screens/UserDetailScreen';
+import { UserFormScreen } from '../screens/UserFormScreen';
 import { MoreScreen } from '../screens/MoreScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { NotificationBell, UnreadProvider } from '../notifications/unread';
@@ -184,8 +186,10 @@ export function RootNavigator() {
             {/* Companies and users (opened from More) */}
             <Stack.Screen name="Companies" component={CompaniesScreen} options={{ title: 'Companies', ...headerOptions }} />
             <Stack.Screen name="CompanyDetail" component={CompanyDetailScreen} options={{ title: 'Company', ...headerOptions }} />
+            <Stack.Screen name="CompanyForm" component={CompanyFormScreen} options={{ title: 'Company', ...modalScreenOptions }} />
             <Stack.Screen name="Users" component={UsersScreen} options={{ title: 'Users', ...headerOptions }} />
             <Stack.Screen name="UserDetail" component={UserDetailScreen} options={{ title: 'User', ...headerOptions }} />
+            <Stack.Screen name="UserForm" component={UserFormScreen} options={{ title: 'User', ...modalScreenOptions }} />
 
             {/* Payments */}
             <Stack.Screen name="PaymentDetail" component={PaymentDetailScreen} options={{ title: 'Payment', ...headerOptions }} />

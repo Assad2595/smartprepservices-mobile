@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ScrollView, View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import { Linking, ScrollView, View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
 import { errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { colors } from '../config';
+import { APP_URL, colors } from '../config';
 import { showAlert } from '../shared/alert';
 
 export function LoginScreen() {
@@ -37,6 +37,10 @@ export function LoginScreen() {
         >
           <Text style={styles.btnText}>{busy ? 'Signing in…' : 'Continue'}</Text>
         </Pressable>
+        {/* The portal's own forgot-password page; the new password works here too. */}
+        <Pressable onPress={() => Linking.openURL(`${APP_URL}/forgot-password`)} hitSlop={8} style={styles.forgot}>
+          <Text style={styles.forgotText}>Forgot your password?</Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
@@ -53,4 +57,6 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, marginBottom: 12 },
   btn: { backgroundColor: colors.navy, borderRadius: 10, padding: 14, alignItems: 'center' },
   btnText: { color: '#fff', fontWeight: '700' },
+  forgot: { alignItems: 'center', marginTop: 14 },
+  forgotText: { color: colors.navy, fontWeight: '600' },
 });

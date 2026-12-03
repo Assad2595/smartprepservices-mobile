@@ -74,7 +74,8 @@ export function FormField({
   return (
     <View style={[fieldStyles.wrap, wrapperStyle]}>
       <Text style={fieldStyles.label}>{label}</Text>
-      <TextInput style={[fieldStyles.input, style]} placeholderTextColor="#9B9686" {...inputProps} />
+      {/* Named after its label, so screen readers say which field it is. */}
+      <TextInput style={[fieldStyles.input, style]} placeholderTextColor="#9B9686" accessibilityLabel={label} {...inputProps} />
     </View>
   );
 }

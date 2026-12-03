@@ -1,10 +1,11 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import { colors } from '../config';
 import { money } from '../shared/format';
-import { Card, Chip, FilterChips, SearchInput } from '../shared/ui';
+import { Card, Chip, FilterChips, HeaderAction, SearchInput } from '../shared/ui';
 
 const SHOW = [
   { key: '1', label: 'Active' },
@@ -15,6 +16,7 @@ const SHOW = [
 /** The clients. A negative balance means the company owes money, as on the web. */
 export function CompaniesScreen() {
   const nav = useNavigation<any>();
+  const { can } = useAuth();
   const [items, setItems] = useState<any[]>([]);
   const [active, setActive] = useState('1');
   const [search, setSearch] = useState('');
@@ -33,6 +35,12 @@ export function CompaniesScreen() {
   }, [search, active]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  useLayoutEffect(() => {
+    nav.setOptions({
+      headerRight: () => (can('companies.create') ? <HeaderAction title="+ New" onPress={() => nav.navigate('CompanyForm')} /> : null),
+    });
+  }, [nav, can]);
 
   const owed = items.reduce((sum, c) => sum + Math.min(Number(c.balance) || 0, 0), 0);
 

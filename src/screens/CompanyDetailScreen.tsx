@@ -1,13 +1,20 @@
 import React, { useCallback, useLayoutEffect, useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../config';
+import { portalAction } from '../portal/client';
+import { confirmThen } from '../portal/ui';
+import { showAlert } from '../shared/alert';
 import { dateLabel, money, humanize } from '../shared/format';
-import { Chip, EmptyRow, KeyValue, Section } from '../shared/ui';
+import { Chip, EmptyRow, FilterChips, FormField, HeaderAction, KeyValue, PrimaryButton, Section } from '../shared/ui';
 
-const LINES: Record<string, string> = { amazon_prep: 'Amazon Prep', receiving_forwarding: 'Receiving & Forwarding' };
+const LINES: Record<string, string> = { AMAZON_PREP: 'Amazon Prep', PACKAGE_FORWARDING: 'Package Forwarding' };
+const DIRECTIONS = [
+  { key: 'add', label: 'Add' },
+  { key: 'subtract', label: 'Subtract' },
+];
 
 export function CompanyDetailScreen() {
   const route = useRoute<any>();
@@ -16,6 +23,11 @@ export function CompanyDetailScreen() {
   const id = route.params?.id;
   const [company, setCompany] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [direction, setDirection] = useState<'add' | 'subtract'>('add');
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [suiteNumber, setSuiteNumber] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -30,8 +42,25 @@ export function CompanyDetailScreen() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   useLayoutEffect(() => {
-    nav.setOptions({ title: company?.name || 'Company' });
-  }, [nav, company]);
+    nav.setOptions({
+      title: company?.name || 'Company',
+      headerRight: () => (company && can('companies.edit') ? <HeaderAction title="Edit" onPress={() => nav.navigate('CompanyForm', { id: company.id })} /> : null),
+    });
+  }, [nav, company, can]);
+
+  /** Run one of the portal's company actions, then reload. Returns whether it worked. */
+  const act = async (key: string, method: 'post' | 'put' | 'delete', path: string, data: Record<string, unknown> = {}) => {
+    setBusy(key);
+    const res = await portalAction(method, path, data);
+    setBusy(null);
+    if (!res.ok) {
+      showAlert('Not done', res.message);
+      return false;
+    }
+    if (res.message) showAlert(res.message);
+    await load();
+    return true;
+  };
 
   if (!company) {
     return (
@@ -49,7 +78,36 @@ export function CompanyDetailScreen() {
   };
 
   const balance = Number(company.balance) || 0;
-  const address = [company.address_line_1, company.address_line_2, company.city, company.state, company.zip, company.country].filter(Boolean).join(', ');
+  const address = [company.address_line1, company.address_line2, company.city, company.state, company.postal_code, company.country].filter(Boolean).join(', ');
+  const subtracting = direction === 'subtract';
+  const forwarding = (company.service_lines || []).includes('PACKAGE_FORWARDING');
+
+  const adjustBalance = async () => {
+    const done = await act('balance', 'post', `/companies/${company.id}/balance`, { amount, direction, note });
+    if (done) {
+      setAmount('');
+      setNote('');
+    }
+  };
+
+  const sendReminder = () =>
+    confirmThen('Send reminder', `Send a low balance reminder to ${company.name}?`, () => {
+      act('remind', 'post', `/companies/${company.id}/low-balance-reminder`);
+    }, 'Send');
+
+  const addSuite = async () => {
+    const done = await act('suite', 'post', `/companies/${company.id}/suites`, { suite_number: suiteNumber.trim(), is_default: (company.suites || []).length === 0 });
+    if (done) setSuiteNumber('');
+  };
+
+  const deleteCompany = () =>
+    confirmThen('Delete company', `Delete company ${company.name}?`, async () => {
+      setBusy('delete');
+      const res = await portalAction('delete', `/companies/${company.id}`);
+      setBusy(null);
+      if (!res.ok) showAlert('Not deleted', res.message);
+      else nav.goBack();
+    }, 'Delete');
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}>
@@ -63,10 +121,33 @@ export function CompanyDetailScreen() {
       <View style={[styles.balanceCard, balance < 0 && styles.balanceOwed]}>
         <Text style={styles.balanceLabel}>{balance < 0 ? 'Owes' : 'Balance'}</Text>
         <Text style={[styles.balanceValue, balance < 0 && { color: colors.danger }]}>{money(Math.abs(balance))}</Text>
-        <Text style={styles.balanceHint}>
-          Low-balance threshold {money(company.balance_threshold)}. Money is added and taken off on the web portal.
-        </Text>
+        <Text style={styles.balanceHint}>Low-balance threshold {money(company.balance_threshold)}.</Text>
+        {company.balance_is_low && can('balance.manage') && (
+          <PrimaryButton title="Send low balance reminder" variant="outline" onPress={sendReminder} busy={busy === 'remind'} />
+        )}
       </View>
+
+      {can('balance.manage') && (
+        <Section title="Adjust balance">
+          <View style={{ marginHorizontal: -16 }}>
+            <FilterChips options={DIRECTIONS} value={direction} onChange={(v) => setDirection(v as 'add' | 'subtract')} />
+          </View>
+          <FormField label="Amount ($) *" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+          <FormField
+            label={subtracting ? 'Note *' : 'Note'}
+            value={note}
+            onChangeText={setNote}
+            maxLength={1000}
+            placeholder={subtracting ? 'e.g. credit issued in error 08/09' : 'e.g. bank transfer received 05/09'}
+          />
+          <Text style={styles.balanceHint}>
+            {subtracting
+              ? 'Recorded as a manual adjustment in the statement. The company is not emailed — the note is what explains it.'
+              : 'Recorded as a manual adjustment in the statement, and the company is emailed.'}
+          </Text>
+          <PrimaryButton title={subtracting ? 'Subtract' : 'Add'} variant={subtracting ? 'danger' : 'solid'} onPress={adjustBalance} busy={busy === 'balance'} />
+        </Section>
+      )}
 
       <View style={styles.counts}>
         {[['shipments_count', 'Shipments'], ['products_count', 'Products'], ['users_count', 'Users']].map(([k, label]) => (
@@ -97,11 +178,37 @@ export function CompanyDetailScreen() {
         <KeyValue label="Added" value={dateLabel(company.created_at)} />
       </Section>
 
-      {(company.suites || []).length > 0 && (
-        <Section title="Suites">
-          <View style={styles.chips}>
-            {company.suites.map((s: any) => <Chip key={s.id} label={`${s.suite_number}${s.is_default ? ' · default' : ''}`} tone={s.is_default ? 'default' : 'muted'} />)}
-          </View>
+      {(forwarding || (company.suites || []).length > 0) && (
+        <Section title="Suite numbers">
+          {(company.suites || []).length === 0 && <EmptyRow text="No suites yet." />}
+          {(company.suites || []).map((suite: any) => (
+            <View key={suite.id} style={styles.suite}>
+              <Text style={styles.suiteNumber}>{suite.suite_number}</Text>
+              {suite.is_default ? (
+                <Chip label="DEFAULT" tone="success" />
+              ) : can('suites.edit') ? (
+                <Pressable hitSlop={8} onPress={() => act(`suite-${suite.id}`, 'put', `/companies/${company.id}/suites/${suite.id}`, { suite_number: suite.suite_number, is_default: true })}>
+                  <Text style={styles.suiteLink}>Make default</Text>
+                </Pressable>
+              ) : null}
+              {can('suites.delete') && (
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => confirmThen('Remove suite', `Remove suite ${suite.suite_number}?`, () => { act(`suite-${suite.id}`, 'delete', `/companies/${company.id}/suites/${suite.id}`); }, 'Remove')}
+                >
+                  <Text style={[styles.suiteLink, { color: colors.danger }]}>Remove</Text>
+                </Pressable>
+              )}
+            </View>
+          ))}
+          {forwarding && can('suites.create') && (
+            <View style={styles.suiteAdd}>
+              <TextInput style={styles.suiteInput} value={suiteNumber} onChangeText={setSuiteNumber} placeholder="SPS-10025" autoCapitalize="characters" placeholderTextColor="#9B9686" />
+              <Pressable style={[styles.linkBtn, !suiteNumber.trim() && { opacity: 0.5 }]} disabled={!suiteNumber.trim() || busy === 'suite'} onPress={addSuite}>
+                <Text style={styles.linkBtnText}>+ Add suite</Text>
+              </Pressable>
+            </View>
+          )}
         </Section>
       )}
 
@@ -161,6 +268,12 @@ export function CompanyDetailScreen() {
           </View>
         </Section>
       )}
+      {can('users.create') && (
+        <PrimaryButton title="+ Add a user for this company" variant="outline" onPress={() => nav.navigate('UserForm', { companyId: company.id })} />
+      )}
+      {can('companies.delete') && (
+        <PrimaryButton title="Delete company" variant="danger" onPress={deleteCompany} busy={busy === 'delete'} />
+      )}
       <View style={{ height: 32 }} />
     </ScrollView>
   );
@@ -188,4 +301,9 @@ const styles = StyleSheet.create({
   links: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   linkBtn: { backgroundColor: colors.navy, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16 },
   linkBtnText: { color: '#fff', fontWeight: '700' },
+  suite: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  suiteNumber: { flex: 1, fontWeight: '700', color: '#1B2430' },
+  suiteLink: { color: colors.navy, fontWeight: '700', fontSize: 13 },
+  suiteAdd: { flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' },
+  suiteInput: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, backgroundColor: '#fff' },
 });
