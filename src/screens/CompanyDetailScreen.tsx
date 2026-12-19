@@ -1,7 +1,7 @@
 import React, { useCallback, useLayoutEffect, useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
-import { api } from '../api/client';
+import { api, errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../config';
 import { portalAction } from '../portal/client';
@@ -47,6 +47,25 @@ export function CompanyDetailScreen() {
       headerRight: () => (company && can('companies.edit') ? <HeaderAction title="Edit" onPress={() => nav.navigate('CompanyForm', { id: company.id })} /> : null),
     });
   }, [nav, company, can]);
+
+  /**
+   * Send the company's stock to a customer with no portal account: a link to
+   * the PDF that opens without signing in for 7 days (InventoryShareController
+   * on the portal, same as the company page's Share there).
+   */
+  const shareInventory = async () => {
+    setBusy('share');
+    try {
+      const res = await api.get(`/companies/${company.id}/inventory-share`);
+      const l = res.data;
+      const days = Math.max(1, Math.round((new Date(l.expires_at).getTime() - Date.now()) / 86400000));
+      await Share.share({ message: `${l.subject} (PDF):\n${l.pdf}\n\nThe link works for ${days} days.` });
+    } catch (e) {
+      showAlert('Not shared', errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   /** Run one of the portal's company actions, then reload. Returns whether it worked. */
   const act = async (key: string, method: 'post' | 'put' | 'delete', path: string, data: Record<string, unknown> = {}) => {
@@ -117,6 +136,10 @@ export function CompanyDetailScreen() {
         {company.balance_is_low && <Chip label="LOW BALANCE" tone="amber" />}
         {(company.service_lines || []).map((l: string) => <Chip key={l} label={LINES[l] || humanize(l)} tone="muted" />)}
       </View>
+
+      {can('products.share_inventory') && (
+        <PrimaryButton title="Share inventory" variant="outline" onPress={shareInventory} busy={busy === 'share'} />
+      )}
 
       <View style={[styles.balanceCard, balance < 0 && styles.balanceOwed]}>
         <Text style={styles.balanceLabel}>{balance < 0 ? 'Owes' : 'Balance'}</Text>

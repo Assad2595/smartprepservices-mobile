@@ -123,7 +123,8 @@ export function StockHistory({ entries, onOpenShipment }: { entries: HistoryEntr
 }
 
 /**
- * Count correction, as a sheet: add or take away units, with a note. Staff only
+ * Count correction, as a sheet: add or take away units, with a note. Adding also
+ * takes how many were damaged and the pallets / loose boxes they came on. Staff only
  * (products.adjust_stock); the server picks which inbound shipment the units go
  * on or come from, and refuses a correction it cannot make.
  */
@@ -144,23 +145,34 @@ export function AdjustStockSheet({
 }) {
   const [direction, setDirection] = useState<'add' | 'subtract'>('add');
   const [quantity, setQuantity] = useState('');
+  const [damaged, setDamaged] = useState('');
+  const [pallets, setPallets] = useState('');
+  const [looseBoxes, setLooseBoxes] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
   const adding = direction === 'add';
   const units = Number(quantity);
-  const valid = Number.isInteger(units) && units > 0;
+  const bad = Number(damaged) || 0;
+  const valid = Number.isInteger(units) && units > 0 && (!adding || (Number.isInteger(bad) && bad >= 0 && bad <= units));
+  /** Blank stays unsent (not recorded); a typed number is sent as-is. */
+  const optional = (v: string) => (v.trim() === '' ? undefined : Number(v));
 
   async function save() {
-    if (!valid) return showAlert('Enter a quantity', 'How many units to add or take away?');
+    if (!valid) return showAlert('Check the numbers', 'Enter a quantity. Damaged cannot be more than the quantity.');
     setBusy(true);
     try {
+      // Damaged, pallets and loose boxes describe an arrival: add only (StockAdjustmentService::rules).
       const res = await api.post(`/products/${productId}/stock-adjustments`, {
         direction,
         quantity: units,
+        ...(adding ? { damaged: optional(damaged), pallets: optional(pallets), loose_boxes: optional(looseBoxes) } : {}),
         note: note.trim() || undefined,
       });
       setQuantity('');
+      setDamaged('');
+      setPallets('');
+      setLooseBoxes('');
       setNote('');
       onDone(res.data.data);
       onClose();
@@ -192,7 +204,23 @@ export function AdjustStockSheet({
             ))}
           </View>
 
-          <FormField label="Quantity" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" placeholder="e.g. 5" autoFocus />
+          <FormField label={adding ? 'Quantity (all units, damaged included)' : 'Quantity'} value={quantity} onChangeText={setQuantity} keyboardType="number-pad" placeholder="e.g. 5" autoFocus />
+          {adding && (
+            <>
+              <FormField label="Damaged (of the quantity)" value={damaged} onChangeText={setDamaged} keyboardType="number-pad" placeholder="0" />
+              {bad > 0 && valid && (
+                <Text style={styles.hint}>{units - bad} good unit{units - bad === 1 ? '' : 's'} go into stock, {bad} recorded as damaged.</Text>
+              )}
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <FormField label="Pallets (optional)" value={pallets} onChangeText={setPallets} keyboardType="number-pad" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <FormField label="Loose boxes (optional)" value={looseBoxes} onChangeText={setLooseBoxes} keyboardType="number-pad" />
+                </View>
+              </View>
+            </>
+          )}
           <FormField label="Note (optional)" value={note} onChangeText={setNote} placeholder="e.g. counted 48, system said 50" maxLength={500} multiline />
 
           <Text style={styles.hint}>
