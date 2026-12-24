@@ -9,6 +9,7 @@ import { dateLabel, serviceTypeLabel } from '../shared/format';
 import { CompanyFilterBanner } from '../shared/CompanyFilterBanner';
 import { DateBox } from '../shared/DateBox';
 import { Card, FilterChips, HeaderAction, PickerField, SearchInput, StatusBadge } from '../shared/ui';
+import { statusText } from '../portal/stages';
 import { NotificationBell } from '../notifications/unread';
 
 /**
@@ -195,7 +196,7 @@ export function ShipmentsScreen() {
                 <Text style={styles.dot}> · </Text>
                 <Text style={styles.ref}>{item.reference_code}</Text>
               </Text>
-              <StatusBadge status={item.status} />
+              <StatusBadge status={item.status} label={statusText(item)} />
             </View>
             <View style={styles.rowLine}>
               <Ionicons name="car-outline" size={14} color={colors.muted} />

@@ -17,11 +17,11 @@ import { colors, statusTone, tones } from '../config';
 import { BarcodeScanner } from './BarcodeScanner';
 
 /** Status tag: small capitals on a tint of the status colour (design canvas). */
-export function StatusBadge({ status }: { status?: string | null }) {
+export function StatusBadge({ status, label }: { status?: string | null; label?: string }) {
   const tone = statusTone(status);
   return (
     <View style={[badgeStyles.wrap, { backgroundColor: tone.bg }]}>
-      <Text style={[badgeStyles.text, { color: tone.fg }]}>{(status ?? '').replaceAll('_', ' ')}</Text>
+      <Text style={[badgeStyles.text, { color: tone.fg }]}>{label ?? (status ?? '').replaceAll('_', ' ')}</Text>
     </View>
   );
 }

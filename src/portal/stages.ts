@@ -84,8 +84,17 @@ export function turnFor(s: Shipment): Turn {
   return map[s.status ?? ''] || ['none', s.status ?? '', ''];
 }
 
-/** An outbound record starts at the shared Inspected status, which reads "New" there. */
+/** Outbound statuses that are all one "Preparing" step (flowSteps). */
+export const PREPARING_STATUSES = ['WAITING_FOR_FNSKU', 'FNSKU_APPLIED', 'PACKING'];
+
+/**
+ * The status as the progress steps read it, as on the portal's
+ * ShipmentStatusBadge: an outbound record starts at the shared Inspected
+ * status, which reads "New" there, and Waiting for FNSKU / FNSKU applied /
+ * Packing all read "Preparing".
+ */
 export function statusText(s: Shipment): string {
   if (s.direction === 'outbound' && s.status === 'INSPECTION') return 'New';
+  if (s.direction !== 'inbound' && PREPARING_STATUSES.includes(s.status ?? '')) return 'Preparing';
   return (s.status ?? '').replaceAll('_', ' ');
 }
