@@ -6,7 +6,7 @@ import { promptPhotoSource, PickedPhoto } from '../../shared/pickPhoto';
 import { portalAction } from '../client';
 import { bundleLines, unitsInBundles, unitsSent } from '../bundles';
 import { useShipment } from '../context';
-import { Badge, BundleContents, BundleThumb, Btn, Divider, Field, Ids, Muted, NumField, Panel, ProductThumb, Row, Stepper, useActions } from '../ui';
+import { Badge, BundleContents, BundleThumb, Btn, confirmThen, Divider, Field, Ids, Muted, NumField, Panel, ProductThumb, Row, Stepper, useActions } from '../ui';
 
 /**
  * The portal's Products panel and Receive panel. Amazon Prep is received on
@@ -22,8 +22,12 @@ const OPEN_FOR_NEW_PRODUCTS = ['EXPECTED', 'RECEIVED', 'PROCESSING', 'WAITING_FO
 
 const ids = (p: any) => [p?.reference_code, p?.sku && `SKU ${p.sku}`, p?.fnsku && `FNSKU ${p.fnsku}`].filter(Boolean).join(' · ');
 
-/** Change a number on an outbound shipment in place: a product's units, or a bundle line's count. */
-function UnitsEditor({ value, path, label = 'Change units' }: { value: number; path: string; label?: string }) {
+/**
+ * Change a number on an outbound shipment in place: a product's units, or a
+ * bundle line's count. `offset` is added on save: with bundles a product shows
+ * its single units, and its line also carries the units its bundles use.
+ */
+function UnitsEditor({ value, path, label = 'Change units', offset = 0, min = 1 }: { value: number; path: string; label?: string; offset?: number; min?: number }) {
   const { run } = useActions();
   const [open, setOpen] = useState(false);
   const [qty, setQty] = useState<number | ''>(value);
@@ -39,9 +43,9 @@ function UnitsEditor({ value, path, label = 'Change units' }: { value: number; p
   return (
     <Row>
       <NumField value={qty} onChange={setQty} style={{ width: 90 }} />
-      <Btn kind="primary" title="Save" busy={busy} disabled={qty === '' || qty < 1} onPress={async () => {
+      <Btn kind="primary" title="Save" busy={busy} disabled={qty === '' || qty < min} onPress={async () => {
         setBusy(true);
-        const ok = await run(portalAction('patch', path, { quantity: qty }));
+        const ok = await run(portalAction('patch', path, { quantity: Number(qty) + offset }));
         setBusy(false);
         if (ok) setOpen(false);
       }} />
@@ -274,7 +278,7 @@ export function ProductsPanel({ onEditReceiving, onOpenProduct }: { onEditReceiv
   const bundles = outbound ? bundleLines(shipment.requested_services || []) : [];
   const inBundles = (i: any) => unitsInBundles(bundles, i.product_id);
   const canEditOutbound = outbound && viewer.isStaff && viewer.can('shipments.edit') && OUTBOUND_OPEN_FOR_UNITS.includes(shipment.status);
-  const canSetUnits = canEditOutbound && bundles.length === 0;
+  const { run } = useActions();
   const productOf = (id: number) => items.find((i: any) => i.product_id === id)?.product;
   const singles = (i: any) => Math.max(0, (Number(i.qty_received) || 0) - inBundles(i));
   const rows = outbound ? items.filter((i: any) => singles(i) > 0 || i.qty_damaged > 0) : items;
@@ -313,7 +317,18 @@ export function ProductsPanel({ onEditReceiving, onOpenProduct }: { onEditReceiv
               {outbound ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Muted>Units</Muted>
-                  {canSetUnits ? <UnitsEditor value={i.qty_received} path={`/shipments/${shipment.id}/items/${i.id}/units`} /> : <Text style={st.num}>{singles(i)}</Text>}
+                  {canEditOutbound
+                    ? <UnitsEditor value={singles(i)} offset={inBundles(i)} min={inBundles(i) > 0 ? 0 : 1} path={`/shipments/${shipment.id}/items/${i.id}/units`} label={inBundles(i) > 0 ? 'Change single units' : 'Change units'} />
+                    : <Text style={st.num}>{singles(i)}</Text>}
+                  {/* As on the portal: in a bundle, set its singles to 0 instead. */}
+                  {canEditOutbound && inBundles(i) === 0 && lineCount > 1 && (
+                    <Btn kind="danger" icon="trash-outline" onPress={() => confirmThen(
+                      `Remove ${i.product?.title || 'this product'}?`,
+                      `Its ${i.qty_received} unit${i.qty_received === 1 ? '' : 's'} go back to stock, and per-unit services shrink to match.`,
+                      () => { run(portalAction('delete', `/shipments/${shipment.id}/items/${i.id}`)); },
+                      'Yes, remove it',
+                    )} />
+                  )}
                 </View>
               ) : (
                 <Muted>Received <Text style={st.num}>{i.received_at ? i.qty_received : '—'}</Text></Muted>
