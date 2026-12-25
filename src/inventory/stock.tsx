@@ -28,6 +28,8 @@ export type HistoryEntry = {
   shipment_id?: number | null;
   reference_code?: string | null;
   direction_label?: string | null;
+  /** The shipment was made by a stock adjustment; direction_label then reads "Stock adjustment". */
+  from_stock_adjustment?: boolean;
 };
 
 export const NO_STOCK: Stock = { expected: 0, in_warehouse: 0, preparing: 0, shipped: 0, damaged: 0, received: 0, adjusted: 0 };
@@ -209,7 +211,7 @@ export function AdjustStockSheet({
             <>
               <FormField label="Damaged (of the quantity)" value={damaged} onChangeText={setDamaged} keyboardType="number-pad" placeholder="0" />
               {bad > 0 && valid && (
-                <Text style={styles.hint}>{units - bad} good unit{units - bad === 1 ? '' : 's'} go into stock, {bad} recorded as damaged.</Text>
+                <Text style={styles.hint}>All {units} go into stock and can be prepped; {bad} marked damaged ({units - bad} good).</Text>
               )}
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>

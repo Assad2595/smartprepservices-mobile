@@ -4,6 +4,7 @@ import { colors } from '../../config';
 import { PickerField } from '../../shared/ui';
 import { portalAction } from '../client';
 import { useShipment } from '../context';
+import { BOX_LABEL_QUESTION, BOX_LABEL_TITLE } from '../finishing';
 import { Badge, BundleContents, Btn, confirmThen, Field, Muted, NumField, Panel, Row, useActions } from '../ui';
 
 /**
@@ -38,7 +39,7 @@ function groupServices(selections: any[]) {
 function ServiceLine({ selection, parent, name, canManage, canAddOption, onAddOption }: {
   selection: any; parent: any; name: string; canManage: boolean; canAddOption: boolean; onAddOption: () => void;
 }) {
-  const { shipment } = useShipment();
+  const { shipment, page } = useShipment();
   const { run } = useActions();
   const rule = selection.pricing_rule;
   const siblings = parent?.pricing_rules || [];
@@ -63,10 +64,16 @@ function ServiceLine({ selection, parent, name, canManage, canAddOption, onAddOp
   const editRule = siblings.find((r: any) => r.id === ruleId);
   const path = `/shipments/${shipment.id}/services/${selection.id}`;
 
-  const setStatus = async (value: string) => {
+  const send = async (value: string, direct: boolean) => {
     setBusy(value);
-    await run(portalAction('patch', path, { quantity: selection.quantity, pricing_rule_id: selection.pricing_rule_id, status: value }));
+    await run(portalAction('patch', path, { quantity: selection.quantity, pricing_rule_id: selection.pricing_rule_id, status: value, labels_received_directly: direct }));
     setBusy(null);
+  };
+  // Box Labeling done with no label file: only when the labels came directly.
+  const setStatus = (value: string) => {
+    const direct = value === 'done' && rule?.service?.code === 'BOX_LABEL' && Boolean(page.finishing?.box_label_missing);
+    if (direct) confirmThen(BOX_LABEL_TITLE, BOX_LABEL_QUESTION, () => send(value, true), 'Yes, mark done');
+    else send(value, false);
   };
   const save = async () => {
     setBusy('save');
@@ -246,7 +253,7 @@ function AddCustomServiceForm() {
 }
 
 export function ServicesPanel() {
-  const { shipment, viewer, flags } = useShipment();
+  const { shipment, viewer, flags, page } = useShipment();
   const { run } = useActions();
   const [finishing, setFinishing] = useState(false);
   const lines = shipment.requested_services || [];
@@ -268,13 +275,16 @@ export function ServicesPanel() {
     : sum + (Number(l.price_override ?? l.pricing_rule?.unit_price) || 0) * (Number(l.quantity) || 0)), 0);
 
   // Each line through the same endpoint as a single tick, one after the other.
+  // No box label file yet: confirming also says the labels came directly.
+  const boxLabelMissing = Boolean(page.finishing?.box_label_missing);
   const markAllDone = () => confirmThen(
     `Mark ${open.length} service${open.length === 1 ? '' : 's'} as done?`,
-    open.map((l: any) => l.custom_name || l.pricing_rule?.service?.name || 'Service').join(', '),
+    open.map((l: any) => l.custom_name || l.pricing_rule?.service?.name || 'Service').join(', ')
+      + (boxLabelMissing ? '\n\nNo box label is attached. Confirming also says the box labels were received directly and applied.' : ''),
     async () => {
       setFinishing(true);
       for (const l of open) {
-        const ok = await run(portalAction('patch', `/shipments/${shipment.id}/services/${l.id}`, { quantity: l.quantity, pricing_rule_id: l.pricing_rule_id, status: 'done' }), { quiet: true });
+        const ok = await run(portalAction('patch', `/shipments/${shipment.id}/services/${l.id}`, { quantity: l.quantity, pricing_rule_id: l.pricing_rule_id, status: 'done', labels_received_directly: boxLabelMissing }), { quiet: true });
         if (!ok) break;
       }
       setFinishing(false);

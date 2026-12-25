@@ -9,6 +9,7 @@ import { dateLabel, serviceTypeLabel } from '../shared/format';
 import { CompanyFilterBanner } from '../shared/CompanyFilterBanner';
 import { DateBox } from '../shared/DateBox';
 import { Card, FilterChips, HeaderAction, PickerField, SearchInput, StatusBadge } from '../shared/ui';
+import { Badge } from '../portal/ui';
 import { statusText } from '../portal/stages';
 import { NotificationBell } from '../notifications/unread';
 
@@ -198,6 +199,8 @@ export function ShipmentsScreen() {
               </Text>
               <StatusBadge status={item.status} label={statusText(item)} />
             </View>
+            {/* Made by a stock adjustment, not a delivery, as on the portal's Inbound list. */}
+            {!!item.from_stock_adjustment && <View style={{ marginTop: 4 }}><Badge tone="warn" label="Stock adjustment" /></View>}
             <View style={styles.rowLine}>
               <Ionicons name="car-outline" size={14} color={colors.muted} />
               {item.tracking_number ? (

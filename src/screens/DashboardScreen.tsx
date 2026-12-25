@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, RefreshControl, ScrollView, Pressable } from 'react-native';
+import { View, Text, StyleSheet, RefreshControl, ScrollView, Pressable, Alert } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api } from '../api/client';
 import { setAppConfig } from '../shared/appConfig';
@@ -45,6 +45,14 @@ export function DashboardScreen() {
     }, [load]),
   );
 
+  // Inbound books goods in; outbound sends stock out. Same two forms as
+  // "+ New" on the Inbound and Outbound lists.
+  const newShipment = () => Alert.alert('New shipment', 'Which kind of shipment?', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Outbound', onPress: () => nav.navigate('OutboundCreate') },
+    { text: 'Inbound', onPress: () => nav.navigate('ShipmentCreate') },
+  ]);
+
   const openable = (m: { tab?: string; stack?: string }) =>
     m.tab ? can('shipments.view') || can('packages.view')
       : m.stack === 'Invoices' ? can('invoices.view')
@@ -78,7 +86,7 @@ export function DashboardScreen() {
 
       <View style={styles.quick}>
         {(can('shipments.create') || can('packages.create')) && (
-          <Pressable style={styles.quickBtn} onPress={() => nav.navigate('ShipmentCreate')}>
+          <Pressable style={styles.quickBtn} onPress={newShipment}>
             <Text style={styles.quickText}>+ New shipment</Text>
           </Pressable>
         )}

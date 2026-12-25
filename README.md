@@ -47,6 +47,8 @@ Then either:
 
 ## Build an APK
 
+Run the tests first (`npm test`): never build an APK with a failing test. The `apk:*` and `build:*` scripts run the tests and the typecheck themselves and stop if either fails.
+
 ```bash
 npm run apk:local       # builds on this machine with EAS local build
 npm run apk:dev

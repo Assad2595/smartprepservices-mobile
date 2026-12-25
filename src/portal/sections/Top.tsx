@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, monoFont, statusTone, tones } from '../../config';
 import { PickerField } from '../../shared/ui';
 import { portalAction } from '../client';
+import { moveQuestion } from '../finishing';
 import { flowSteps, statusText, turnFor } from '../stages';
 import { bundleLines, unitsSent } from '../bundles';
 import { dayFirst, useShipment } from '../context';
@@ -49,6 +50,8 @@ export function Header({ onDeleted }: { onDeleted: () => void }) {
         <Text style={s.ref}>{shipment.reference_code}</Text>
         <ShipmentStatusBadge shipment={shipment} />
         <Badge label={SERVICE_TYPE_LABELS[shipment.service_type] || shipment.service_type} />
+        {/* Made by a stock adjustment, not a delivery — the portal's StockAdjustmentBadge. */}
+        {!!shipment.from_stock_adjustment && <Badge tone="warn" label="Stock adjustment" />}
         <BalanceBadge balance={shipment.company?.balance} />
         {flat && <Badge tone="info" label={`Flat rate $${flatValue.toFixed(2)}/unit`} />}
       </Row>
@@ -72,12 +75,19 @@ export function StatusChanger() {
   const transitions = page.allowedTransitions || [];
   if (transitions.length === 0) return null;
 
-  const submit = async () => {
+  const send = async (extra: Record<string, unknown>) => {
     if (!to) return;
     setBusy(true);
-    const ok = await run(portalAction('post', `/shipments/${shipment.id}/transition`, { to_status: to, note: note || undefined }));
+    const ok = await run(portalAction('post', `/shipments/${shipment.id}/transition`, { to_status: to, note: note || undefined, ...extra }));
     setBusy(false);
     if (ok) { setTo(null); setNote(''); }
+  };
+  // The same questions the portal asks first (finishing.ts).
+  const submit = () => {
+    if (!to) return;
+    const q = moveQuestion(page.finishing, to, transitions.find((t) => t.value === to)?.label || to);
+    if (q) confirmThen(q.title, q.message, () => send(q.extra), q.yes);
+    else send({});
   };
 
   return (
@@ -108,11 +118,12 @@ export function ShipmentProgress() {
   const targetOf = (statuses: string[], i: number) => (viewer.isStaff && i > at ? statuses.find((st) => reachable.includes(st)) : undefined);
 
   const moveTo = async (status: string, label: string) => {
-    confirmThen('Change status', `Move ${shipment.reference_code} to ${label}?`, async () => {
+    const q = moveQuestion(page.finishing, status, label);
+    confirmThen(q?.title || 'Change status', q?.message || `Move ${shipment.reference_code} to ${label}?`, async () => {
       setMoving(true);
-      await run(portalAction('post', `/shipments/${shipment.id}/advance`, { to_status: status }));
+      await run(portalAction('post', `/shipments/${shipment.id}/advance`, { to_status: status, ...(q?.extra || {}) }));
       setMoving(false);
-    }, 'Move');
+    }, q?.yes || 'Move');
   };
 
   return (

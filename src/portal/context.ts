@@ -10,6 +10,8 @@ export type ShipmentPage = {
   shipment: any;
   allowedTransitions: { value: string; label: string }[];
   reachableStatuses: string[];
+  /** ShipmentFinishingService::summary — what the move questions say (finishing.ts). Staff only. */
+  finishing?: { targets: string[]; open_services: string[]; box_label_missing: boolean; has_invoice: boolean } | null;
   timeline: any[];
   services: any[];
   photoPurposes: string[];

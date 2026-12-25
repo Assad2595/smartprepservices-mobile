@@ -34,6 +34,8 @@ import { CompanyFormScreen } from '../screens/CompanyFormScreen';
 import { UsersScreen } from '../screens/UsersScreen';
 import { UserDetailScreen } from '../screens/UserDetailScreen';
 import { UserFormScreen } from '../screens/UserFormScreen';
+import { ExpensesScreen } from '../screens/ExpensesScreen';
+import { ExpenseFormScreen } from '../screens/ExpenseFormScreen';
 import { MoreScreen } from '../screens/MoreScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { NotificationBell, UnreadProvider } from '../notifications/unread';
@@ -101,7 +103,7 @@ function MainTabs() {
       {(can('shipments.view') || can('packages.view') || can('master_shipments.view')) && (
         <Tabs.Screen name="Outbound" component={ShipmentsScreen} initialParams={{ direction: 'outbound' }} options={{ title: 'Outbound' }} />
       )}
-      {/* Invoices, Payments, Companies, Users and Tasks live behind More, so the bar stays at five tabs. */}
+      {/* Invoices, Payments, Companies, Users, Expenses and Tasks live behind More, so the bar stays at five tabs. */}
       <Tabs.Screen name="More" component={MoreScreen} />
     </Tabs.Navigator>
     </>
@@ -190,6 +192,10 @@ export function RootNavigator() {
             <Stack.Screen name="Users" component={UsersScreen} options={{ title: 'Users', ...headerOptions }} />
             <Stack.Screen name="UserDetail" component={UserDetailScreen} options={{ title: 'User', ...headerOptions }} />
             <Stack.Screen name="UserForm" component={UserFormScreen} options={{ title: 'User', ...modalScreenOptions }} />
+
+            {/* Expenses (opened from More) */}
+            <Stack.Screen name="Expenses" component={ExpensesScreen} options={{ title: 'Expenses', ...headerOptions }} />
+            <Stack.Screen name="ExpenseForm" component={ExpenseFormScreen} options={{ title: 'Expense', ...modalScreenOptions }} />
 
             {/* Payments */}
             <Stack.Screen name="PaymentDetail" component={PaymentDetailScreen} options={{ title: 'Payment', ...headerOptions }} />

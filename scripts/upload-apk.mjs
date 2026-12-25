@@ -82,7 +82,15 @@ try {
   const form = new FormData();
   form.append('apk', new Blob([readFileSync(apk)], { type: 'application/vnd.android.package-archive' }), basename(apk));
 
-  const res = await fetch(`${apiUrl}/portal/mobile-app`, { method: 'POST', headers: auth, body: form });
+  // Sent as one sized body (a Blob, so fetch sets Content-Length): fetch
+  // streams FormData chunked, and the prod server then hands PHP an empty upload.
+  const multipart = new Response(form);
+  const body = await multipart.blob();
+  const res = await fetch(`${apiUrl}/portal/mobile-app`, {
+    method: 'POST',
+    headers: { ...auth, 'Content-Type': multipart.headers.get('content-type') },
+    body,
+  });
   if (!res.ok) fail(`Upload refused: ${await messageOf(res)}`);
   console.log(`✓ ${(await res.json())?.message || 'Uploaded.'}`);
 } finally {

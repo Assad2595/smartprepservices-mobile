@@ -10,6 +10,7 @@ import { portalAction } from '../client';
 import { dateTime, dayFirst, useShipment } from '../context';
 import { openUrl } from '../files';
 import { Badge, Btn, confirmThen, Field, Muted, NumField, Panel, Row, useActions } from '../ui';
+import { packLines, PackLine } from '../bundles';
 
 /** The portal's Label files, Delivery, Photos and Damaged units panels. */
 
@@ -24,11 +25,10 @@ function Thumb({ path, size = 80, onPress }: { path?: string; size?: number; onP
 
 // ---------- Label files
 
-/** One label type as a slot: what is on file (view / replace / remove) or an upload. One file kept per type. */
-function LabelSlot({ purpose, title, hint, allowed, sampleUrl }: { purpose: string; title: string; hint: string; allowed: boolean; sampleUrl?: string | null }) {
+/** One label file — for the whole shipment or for one line — with view, upload/replace and remove. */
+function LabelFile({ purpose, title, file, line, allowed }: { purpose: string; title: string; file: any; line?: PackLine; allowed: boolean }) {
   const { shipment } = useShipment();
   const { run } = useActions();
-  const file = (shipment.label_files || []).find((f: any) => f.purpose === purpose) || null;
   const [busy, setBusy] = useState(false);
 
   const upload = async () => {
@@ -36,32 +36,85 @@ function LabelSlot({ purpose, title, hint, allowed, sampleUrl }: { purpose: stri
     if (picked.canceled || !picked.assets?.length) return;
     const a = picked.assets[0];
     const part: FilePart = { uri: a.uri, fileName: a.name, mimeType: a.mimeType || 'application/pdf' };
+    const target: Record<string, any> = { purpose };
+    if (line?.shipment_item_id) target.shipment_item_id = line.shipment_item_id;
+    if (line?.bundle_line_id) target.shipment_service_id = line.bundle_line_id;
     setBusy(true);
-    await run(portalAction('post', `/shipments/${shipment.id}/labels`, { purpose }, [{ field: 'label', file: part }]));
+    await run(portalAction('post', `/shipments/${shipment.id}/labels`, target, [{ field: 'label', file: part }]));
     setBusy(false);
   };
-  const remove = () => file && confirmThen('Remove file', `Remove ${file.original_name}? Nothing will be on file for the ${title.toLowerCase()} until a new one is uploaded.`, () => {
+  const remove = () => file && confirmThen('Remove file', `Remove ${file.original_name}? Nothing will be on file for the ${title.toLowerCase()}${line ? ` of ${line.label}` : ''} until a new one is uploaded.`, () => {
     run(portalAction('delete', `/shipments/${shipment.id}/labels/${file.id}`));
   }, 'Remove');
 
   return (
-    <View style={[st.slot, file && { borderColor: colors.success }]}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Text style={st.name}>{title}</Text>
-        <Badge tone={file ? 'good' : 'neutral'} label={file ? 'On file' : 'Not uploaded'} />
-      </Row>
+    <View style={{ gap: 4 }}>
       {file ? (
         <>
           <Text style={st.link} numberOfLines={1} onPress={() => openUrl(storageUrl(file.path))}>{file.original_name}</Text>
           <Muted>Uploaded {file.created_at ? dayFirst(file.created_at) : ''}{file.uploaded_by?.name ? ` by ${file.uploaded_by.name}` : ''}</Muted>
-          <Row>
-            <Btn title="View" onPress={() => openUrl(storageUrl(file.path))} />
-            {allowed && <Btn kind="danger" title="Remove" onPress={remove} />}
-          </Row>
         </>
-      ) : <Muted>{hint}</Muted>}
-      {allowed && <Btn kind="primary" icon="cloud-upload-outline" title={file ? 'Replace' : 'Upload'} busy={busy} onPress={upload} />}
-      {allowed && file && <Muted>Uploading a new file replaces the one on file — only one is kept per type.</Muted>}
+      ) : line ? <Muted>Not uploaded</Muted> : null}
+      <Row>
+        {file && <Btn title="View" onPress={() => openUrl(storageUrl(file.path))} />}
+        {allowed && <Btn kind={file ? 'outline' : 'primary'} icon="cloud-upload-outline" title={file ? 'Replace' : 'Upload'} busy={busy} onPress={upload} />}
+        {allowed && file && <Btn kind="danger" title="Remove" onPress={remove} />}
+      </Row>
+    </View>
+  );
+}
+
+/**
+ * One label type as a slot. A shipment with several products (or bundles)
+ * can have its FNSKU and box labels as one file for everything or one file
+ * per product — the portal's LabelSlot; the server keeps the two from mixing.
+ */
+function LabelSlot({ purpose, title, hint, allowed, sampleUrl }: { purpose: string; title: string; hint: string; allowed: boolean; sampleUrl?: string | null }) {
+  const { shipment } = useShipment();
+  const files = (shipment.label_files || []).filter((f: any) => f.purpose === purpose);
+  const lines = purpose === 'FORWARDING_DOCUMENT' ? [] : packLines(shipment.items || [], shipment.requested_services || []);
+  const perLine = lines.length > 1;
+  const wholeFile = files.find((f: any) => !f.shipment_item_id && !f.shipment_service_id) || null;
+  const fileFor = (line: PackLine) => files.find((f: any) => (line.bundle_line_id
+    ? f.shipment_service_id === line.bundle_line_id
+    : f.shipment_item_id === line.shipment_item_id)) || null;
+
+  const [mode, setMode] = useState<'all' | 'each'>(() => (files.some((f: any) => f.shipment_item_id || f.shipment_service_id) ? 'each' : 'all'));
+  const each = perLine && mode === 'each';
+  const covered = each ? lines.filter(fileFor).length : (wholeFile ? 1 : 0);
+  const needed = each ? lines.length : 1;
+  const noun = purpose === 'BOX_LABEL' ? 'box labels' : 'labels';
+
+  return (
+    <View style={[st.slot, covered === needed && { borderColor: colors.success }]}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Text style={st.name}>{title}</Text>
+        <Badge tone={covered === needed ? 'good' : 'neutral'} label={covered === needed ? 'On file' : (each && covered > 0 ? `${covered} of ${needed} on file` : 'Not uploaded')} />
+      </Row>
+      {perLine && (allowed || files.length === 0) && (
+        <Row>
+          <Btn kind={mode === 'all' ? 'primary' : 'outline'} title="One file for all products" onPress={() => setMode('all')} />
+          <Btn kind={mode === 'each' ? 'primary' : 'outline'} title="A file per product" onPress={() => setMode('each')} />
+        </Row>
+      )}
+      {!each ? (
+        <>
+          {!wholeFile && <Muted>{perLine ? `One file with the ${noun} for every product on this shipment.` : hint}</Muted>}
+          <LabelFile purpose={purpose} title={title} file={wholeFile} allowed={allowed} />
+          {allowed && perLine && files.some((f: any) => f !== wholeFile) && <Muted>Uploading one file for all products replaces the files for each product.</Muted>}
+        </>
+      ) : (
+        <>
+          <Muted>A separate file with each product's {noun}. Bundles count as one product.</Muted>
+          {lines.map((line) => (
+            <View key={line.key} style={st.line}>
+              <Text style={st.value}>{line.label}{line.bundle ? ' (bundle)' : ''} <Text style={st.caption}>· {line.toPack} unit{line.toPack === 1 ? '' : 's'}</Text></Text>
+              <LabelFile purpose={purpose} title={title} file={fileFor(line)} line={line} allowed={allowed} />
+            </View>
+          ))}
+          {allowed && wholeFile && <Muted>The file for all products stays until the first product's file is uploaded, which replaces it.</Muted>}
+        </>
+      )}
       {sampleUrl ? <Text style={st.link} onPress={() => openUrl(sampleUrl)}>See a sample FNSKU label file</Text> : null}
     </View>
   );
@@ -293,4 +346,5 @@ const st = StyleSheet.create({
   link: { color: colors.amber, fontWeight: '600' },
   label: { fontSize: 12, color: colors.muted, fontWeight: '600' },
   caption: { fontSize: 10, color: colors.muted, textAlign: 'center' },
+  line: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6, gap: 4 },
 });

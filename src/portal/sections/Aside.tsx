@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
-import { colors, monoFont, statusTone } from '../../config';
+import { APP_URL, colors, monoFont, statusTone } from '../../config';
+import { openUrl } from '../files';
 import { portalAction } from '../client';
 import { dateTime, dayFirst, useShipment } from '../context';
 import { Badge, Btn, confirmThen, Muted, Panel, Row, useActions } from '../ui';
@@ -140,6 +141,8 @@ export function Timeline() {
                 <Muted>{dateTime(e.created_at)}</Muted>
               </Row>
               {e.message ? <Text style={st.dd}>{e.message}</Text> : null}
+              {/* The uploaded or removed label file, kept even once replaced (portal timeline). */}
+              {e.file_url ? <Text style={st.link} onPress={() => openUrl(`${APP_URL}${e.file_url}`)}>Open file</Text> : null}
               {(e.metadata?.fromStatus || e.metadata?.toStatus) && (
                 <Muted>{(e.metadata.fromStatus || '').replaceAll('_', ' ')} → {(e.metadata.toStatus || '').replaceAll('_', ' ')}</Muted>
               )}

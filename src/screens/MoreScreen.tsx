@@ -19,6 +19,7 @@ export function MoreScreen() {
     { show: can('payments.view'), title: 'Payments', hint: 'Received, and waiting to be verified', go: 'Payments', icon: 'card-outline' as const },
     { show: can('companies.view'), title: 'Companies', hint: 'Clients, balances and contacts', go: 'Companies', icon: 'business-outline' as const },
     { show: can('users.view'), title: 'Users', hint: 'Team members and client logins', go: 'Users', icon: 'people-outline' as const },
+    { show: can('expenses.view'), title: 'Expenses', hint: 'What the warehouse spends', go: 'Expenses', icon: 'wallet-outline' as const },
     { show: can('tasks.view'), title: 'Tasks', hint: 'Work to do', go: 'TaskList', icon: 'checkbox-outline' as const },
   ].filter((r) => r.show);
 
