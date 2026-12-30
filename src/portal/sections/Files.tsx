@@ -70,7 +70,7 @@ function LabelFile({ purpose, title, file, line, allowed }: { purpose: string; t
  * per product — the portal's LabelSlot; the server keeps the two from mixing.
  */
 // Files that cover the whole shipment, never one product.
-const WHOLE_SHIPMENT_FILES = ['PALLET_LABEL', 'BILL_OF_LADING', 'FORWARDING_DOCUMENT'];
+const WHOLE_SHIPMENT_FILES = ['PALLET_LABEL', 'BILL_OF_LADING', 'PACKING_LIST', 'SIGNED_BOL', 'OTHER_DOCUMENT', 'FORWARDING_DOCUMENT'];
 
 function LabelSlot({ purpose, title, hint, allowed, sampleUrl }: { purpose: string; title: string; hint: string; allowed: boolean; sampleUrl?: string | null }) {
   const { shipment } = useShipment();
@@ -127,7 +127,7 @@ export function LabelsPanel() {
   const { page, flags } = useShipment();
   if (!flags.showPacking) return null;
   return (
-    <Panel title={flags.isForwarding ? 'Documents' : 'Label files'}>
+    <Panel title={flags.isForwarding ? 'Documents' : 'Labels and documents'}>
       {!flags.isForwarding ? (
         <>
           <LabelSlot purpose="FNSKU_LABEL" title="FNSKU label" allowed={flags.canFnsku} sampleUrl={page.fnskuSampleUrl}
@@ -138,6 +138,12 @@ export function LabelsPanel() {
             hint="The Amazon pallet labels, when the shipment goes on pallets. The warehouse puts them on every pallet." />
           <LabelSlot purpose="BILL_OF_LADING" title="Bill of lading (BOL)" allowed={flags.canBoxLabel}
             hint="The BOL for the carrier collecting the pallets. The warehouse prints it and the driver signs it." />
+          <LabelSlot purpose="PACKING_LIST" title="Packing list" allowed={flags.canBoxLabel}
+            hint="The Amazon packing list: what is in every box." />
+          <LabelSlot purpose="SIGNED_BOL" title="Signed BOL (proof of pickup)" allowed={flags.canBoxLabel}
+            hint="The BOL signed by the driver at collection, scanned or photographed." />
+          <LabelSlot purpose="OTHER_DOCUMENT" title="Other document" allowed={flags.canBoxLabel}
+            hint="Anything else that goes with this shipment, such as a commercial invoice. One file." />
         </>
       ) : (
         <LabelSlot purpose="FORWARDING_DOCUMENT" title="Export document" allowed={flags.canUploadDocuments}
