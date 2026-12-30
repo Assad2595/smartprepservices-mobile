@@ -34,6 +34,7 @@ export function OutboundCreateScreen() {
   const [kind, setKind] = useState<'products' | 'bundles' | null>(null);
   const [pq, setPq] = useState('');
   const [notes, setNotes] = useState('');
+  const [pickup, setPickup] = useState(false);
   const [label, setLabel] = useState<FilePart | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -162,6 +163,7 @@ export function OutboundCreateScreen() {
       bundles: chosenBundles.map((b) => ({ bundle_id: b.id, count: bundleQty[b.id] })),
       service_selections: selections.map(({ scope, ...sel }) => (scope ? { ...sel, product_ids: idsOf(scope, 'p'), bundle_ids: idsOf(scope, 'b') } : sel)),
       notes,
+      is_pickup: pickup ? 1 : 0,
     };
     setBusy(true);
     // Always multipart, as the portal sends it (forceFormData), with the label when there is one.
@@ -379,6 +381,11 @@ export function OutboundCreateScreen() {
       )}
 
       <Panel>
+        <Pressable onPress={() => setPickup(!pickup)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessibilityRole="checkbox" accessibilityState={{ checked: pickup }}>
+          <Ionicons name={pickup ? 'checkbox' : 'square-outline'} size={22} color={colors.navy} />
+          <Text style={{ flex: 1 }}>Self pickup from the warehouse</Text>
+        </Pressable>
+        <Muted>You or your carrier collect it. Going on pallets? Tick Outbound Pallets under Services.</Muted>
         <Field label="Notes for the warehouse" multiline maxLength={2000} placeholder="Anything the warehouse should know about this shipment" value={notes} onChangeText={setNotes} />
       </Panel>
 

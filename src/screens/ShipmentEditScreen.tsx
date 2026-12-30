@@ -36,6 +36,7 @@ export function ShipmentEditScreen() {
         carrier_name: s.carrier_name || '',
         tracking_number: s.tracking_number || '',
         amazon_shipment_id: s.amazon_shipment_id || '',
+        is_pickup: s.is_pickup ? 1 : 0,
         company_suite_id: s.company_suite_id || '',
         shipping_method: s.shipping_method || '',
         shipping_cost: s.shipping_cost ?? '',
@@ -123,6 +124,10 @@ export function ShipmentEditScreen() {
             <Field label="Tracking number" value={data.tracking_number} maxLength={64} autoCapitalize="characters" onChangeText={(v) => set('tracking_number', v)} />
             <Field label="Amazon shipment ID" value={data.amazon_shipment_id} maxLength={50} autoCapitalize="characters" onChangeText={(v) => set('amazon_shipment_id', v)} />
           </>
+        )}
+        {isOutbound && (
+          <Btn kind={data.is_pickup ? 'primary' : 'outline'} icon={data.is_pickup ? 'checkbox' : 'square-outline'} title="Self pickup from the warehouse"
+            onPress={() => set('is_pickup', data.is_pickup ? 0 : 1)} />
         )}
         <Field label="Notes" multiline maxLength={2000} value={data.notes} onChangeText={(v) => set('notes', v)} />
         <Row>

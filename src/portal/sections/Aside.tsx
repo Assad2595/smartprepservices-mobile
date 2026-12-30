@@ -30,6 +30,10 @@ export function DetailsPanel() {
 
   if (shipment.direction === 'outbound') {
     const r = shipment.receiver;
+    // The quantity of its Outbound Pallets service.
+    const pallets = (shipment.requested_services || [])
+      .filter((s: any) => s.pricing_rule?.service?.code === 'OUTBOUND_PALLETS')
+      .reduce((sum: number, s: any) => sum + Number(s.quantity || 0), 0);
     return (
       <Panel title="Shipping details">
         <Detail label="Going to">{fwd ? 'Delivery address' : 'Amazon FBA'}</Detail>
@@ -41,6 +45,9 @@ export function DetailsPanel() {
             <Detail label="Address">{r ? [r.address_line_1, r.city, r.zip, r.country].filter(Boolean).join(', ') : null}</Detail>
           </>
         )}
+        {shipment.is_pickup ? <Detail label="Leaves by">Self pickup from the warehouse</Detail> : null}
+        {pallets > 0 && <Detail label="Pallets">{String(pallets)}</Detail>}
+        {shipment.carrier_name ? <Detail label="Carrier">{shipment.carrier_name}</Detail> : null}
         <Detail label="Outbound tracking" mono>{shipment.delivery?.tracking_number || 'Added when it ships'}</Detail>
         {notes}
       </Panel>
